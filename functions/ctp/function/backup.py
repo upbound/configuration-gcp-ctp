@@ -22,8 +22,6 @@ Ported from configuration-azure-ctp/backup.py. GCP-specific differences:
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_backup_resources(rsp, id_val, location, project, provider_config,
                          bucket_name, backup, uxp_deployed, config):
@@ -52,7 +50,6 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
             }
         }
     }
-    stamp(bucket, config)
     resource.update(rsp.desired.resources["backup-bucket"], bucket)
 
     # BackupConfig — credentials.source: InjectedIdentity uses the Workload
@@ -96,7 +93,6 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
             }
         }
     }
-    stamp(backup_config, config)
     resource.update(rsp.desired.resources["backup-config"], backup_config)
 
     # RBAC: the UXP Helm chart's default ClusterRole for
@@ -137,7 +133,6 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
             }
         }
     }
-    stamp(backup_rbac, config)
     resource.update(rsp.desired.resources["backup-rbac"], backup_rbac)
 
     backup_rbac_binding = {
@@ -178,7 +173,6 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
             }
         }
     }
-    stamp(backup_rbac_binding, config)
     resource.update(rsp.desired.resources["backup-rbac-binding"], backup_rbac_binding)
 
     if backup.get("schedule"):
@@ -214,5 +208,4 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
                 }
             }
         }
-        stamp(backup_schedule, config)
         resource.update(rsp.desired.resources["backup-schedule"], backup_schedule)

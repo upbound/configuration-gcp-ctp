@@ -19,8 +19,6 @@ appears.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def _child_object(id_val, cr_name, manifest, config):
     return {
@@ -75,7 +73,6 @@ def add_gateway_resources(rsp, id_val, gateway_ready, config):
             }
         }
     }
-    stamp(release, config)
     resource.update(rsp.desired.resources["envoy-gateway-release"], release)
 
     # EnvoyProxy + GatewayClass need the Envoy Gateway CRDs, so wait until the
@@ -98,7 +95,6 @@ def add_gateway_resources(rsp, id_val, gateway_ready, config):
             }
         }
     }, config)
-    stamp(envoy_proxy, config)
     resource.update(rsp.desired.resources["envoy-proxy-config"], envoy_proxy)
 
     gateway_class = _child_object(id_val, "gateway-class", {
@@ -115,5 +111,4 @@ def add_gateway_resources(rsp, id_val, gateway_ready, config):
             }
         }
     }, config)
-    stamp(gateway_class, config)
     resource.update(rsp.desired.resources["gateway-class"], gateway_class)
