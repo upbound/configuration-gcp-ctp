@@ -14,9 +14,6 @@ Key GCP differences from the Azure sibling:
   ``serviceAccount:<pool>[<ns>/<ksa>]``) built from the project + service
   account email, so there is no need to read a principalId / scope back from
   observed state the way the Azure RoleAssignment did.
-* GCP resource ``labels`` only permit lowercase ``[a-z0-9_-]`` values, so the
-  human-readable reconcile timestamp is written ONLY as a metadata annotation
-  (never into ``spec.forProvider.labels``).
 """
 
 import re
@@ -26,21 +23,6 @@ from typing import Dict, List, Optional
 # (GKE) control plane.
 CONTROLLER_NAMESPACE = "crossplane-system"
 CONTROLLER_KSA = "upbound-controller-manager"
-
-
-def stamp(resource_dict: dict, config: Dict) -> None:
-    """Stamp a resource with the current reconciliation timestamp.
-
-    Every resource carries ``last-reconcile-date`` as a metadata annotation so
-    an operator can see when this composition function last touched it. Unlike
-    the Azure sibling (which also wrote the timestamp into Azure ``tags``), GCP
-    resource ``labels`` only allow lowercase ``[a-z0-9_-]`` values — the
-    human-readable timestamp is not a valid label value — so the timestamp is
-    recorded as an annotation only.
-    """
-    meta = resource_dict.setdefault("metadata", {})
-    ann = meta.setdefault("annotations", {})
-    ann["last-reconcile-date"] = config["last_reconcile_date"]
 
 
 def check_license_conflict(xr: Dict, license_param: Optional[Dict],

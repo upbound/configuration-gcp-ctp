@@ -17,8 +17,6 @@ identical to the Azure and AWS siblings.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_vpa_resources(rsp, id_val, vpa, vpa_ready, config):
     vpa_release = {
@@ -49,5 +47,4 @@ def add_vpa_resources(rsp, id_val, vpa, vpa_ready, config):
             }
         }
     }
-    stamp(vpa_release, config)
     resource.update(rsp.desired.resources["vpa-release"], vpa_release)

@@ -33,8 +33,6 @@ the glue comes from the reserved Address.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_k8gb_resources(rsp, id_val, k8gb_param, geo_tag, ext_geo_tags,
                        k8gb_deployed, location, provider_config, address,
@@ -68,7 +66,6 @@ def add_k8gb_resources(rsp, id_val, k8gb_param, geo_tag, ext_geo_tags,
             }
         }
     }
-    stamp(address_mr, config)
     resource.update(rsp.desired.resources["k8gb-address"], address_mr)
 
     # Hold the Release and the TCP Service (which create the LBs) until the
@@ -158,7 +155,6 @@ def add_k8gb_resources(rsp, id_val, k8gb_param, geo_tag, ext_geo_tags,
         }
     }
     if address_ready:
-        stamp(release, config)
         resource.update(rsp.desired.resources["k8gb-release"], release)
 
         # TCP-only Service on the same reserved IP as the chart's UDP Service.
@@ -218,7 +214,6 @@ def add_k8gb_resources(rsp, id_val, k8gb_param, geo_tag, ext_geo_tags,
                 }
             }
         }
-        stamp(tcp_service, config)
         resource.update(rsp.desired.resources["k8gb-coredns-tcp"], tcp_service)
 
     # Observe-only Object on the child CoreDNS Service to read its LB endpoint.
@@ -250,5 +245,4 @@ def add_k8gb_resources(rsp, id_val, k8gb_param, geo_tag, ext_geo_tags,
             }
         }
     }
-    stamp(coredns_observe, config)
     resource.update(rsp.desired.resources["k8gb-coredns-observe"], coredns_observe)
