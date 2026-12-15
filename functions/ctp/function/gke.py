@@ -19,8 +19,6 @@ to the GKE XR's `nodes.instanceType` here.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_gke_resources(rsp, id_val, location, project, provider_config, version,
                       nodes, mgmt_policies, config):
@@ -52,5 +50,4 @@ def add_gke_resources(rsp, id_val, location, project, provider_config, version,
             }
         }
     }
-    stamp(gke, config)
     resource.update(rsp.desired.resources["gke"], gke)

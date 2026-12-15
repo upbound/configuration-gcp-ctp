@@ -33,7 +33,6 @@ from .prelude import (
     backup_sa_account_id,
     backup_sa_email,
     parse_bucket_location,
-    stamp,
     workload_identity_member,
 )
 
@@ -67,7 +66,6 @@ def add_workload_identity_resources(rsp, id_val, location, project,
             }
         }
     }
-    stamp(identity, config)
     resource.update(rsp.desired.resources["backup-identity"], identity)
 
     # Bind the UXP controller KSA to the GSA via Workload Identity. The member
@@ -101,7 +99,6 @@ def add_workload_identity_resources(rsp, id_val, location, project,
             }
         }
     }
-    stamp(wi_binding, config)
     resource.update(rsp.desired.resources["backup-wi-binding"], wi_binding)
 
     # Grant the GSA object admin on the backup bucket so the controller can
@@ -130,7 +127,6 @@ def add_workload_identity_resources(rsp, id_val, location, project,
             }
         }
     }
-    stamp(bucket_binding, config)
     resource.update(rsp.desired.resources["backup-bucket-role"], bucket_binding)
 
     # Annotate the UXP ServiceAccount with the GSA email; the next pod restart
@@ -165,7 +161,6 @@ def add_workload_identity_resources(rsp, id_val, location, project,
             }
         }
     }
-    stamp(sa_patch, config)
     resource.update(rsp.desired.resources["backup-sa"], sa_patch)
 
     # Rolling restart of the controller deployment so it picks up the new SA
@@ -201,7 +196,6 @@ def add_workload_identity_resources(rsp, id_val, location, project,
             }
         }
     }
-    stamp(controller_restart, config)
     resource.update(rsp.desired.resources["controller-restart"], controller_restart)
 
     if install_from:
@@ -247,5 +241,4 @@ def add_workload_identity_resources(rsp, id_val, location, project,
                     }
                 }
             }
-            stamp(restore, config)
             resource.update(rsp.desired.resources["backup-restore"], restore)

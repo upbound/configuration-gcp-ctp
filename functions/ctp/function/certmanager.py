@@ -8,8 +8,6 @@ readiness is surfaced separately so those add-ons never couple to knative.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_certmanager_resources(rsp, id_val, certmanager_ready, config):
     annotations = {
@@ -49,5 +47,4 @@ def add_certmanager_resources(rsp, id_val, certmanager_ready, config):
             }
         }
     }
-    stamp(release, config)
     resource.update(rsp.desired.resources["certmanager-release"], release)

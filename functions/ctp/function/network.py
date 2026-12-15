@@ -9,8 +9,6 @@ VPC-native mode.
 
 from crossplane.function import resource
 
-from .prelude import stamp
-
 
 def add_network_resources(rsp, id_val, location, provider_config, mgmt_policies,
                           config):
@@ -34,5 +32,4 @@ def add_network_resources(rsp, id_val, location, provider_config, mgmt_policies,
         }
     }
     # XR; the underlying composition manages the VPC/subnetwork MRs.
-    stamp(network, config)
     resource.update(rsp.desired.resources["network"], network)
