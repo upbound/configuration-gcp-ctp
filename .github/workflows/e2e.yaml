@@ -48,14 +48,13 @@ name: End to End Testing
 #
 # Repos without tests/e2etest-* pass this check trivially.
 #
-# Leak check (configuration-gcp-ctp, ahead of upbound/sa-up; keep it when a sync
-# PR from sa-up would revert it, until the shared workflow has it). up tears a
-# test's control plane down
-# after cleanupTimeoutSeconds even when managed resources remain, and with it
-# the only credentials that could delete them (the providers' Upbound OIDC
-# identities). Here the workflow tears the control planes down itself, and only
-# once they hold no managed resources; otherwise the run fails and keeps them.
-# See "Check for leaked resources".
+# Leak check (configuration-gcp-ctp, ahead of upbound/sa-up; keep it when a
+# sync PR from sa-up would revert it, until the shared workflow has it). up
+# tears a test's control plane down after cleanupTimeoutSeconds even when
+# managed resources remain, and with it the only credentials that could delete
+# them (the providers' Upbound OIDC identities). Here the workflow tears the
+# control planes down itself, and only once they hold no managed resources;
+# otherwise the run fails and keeps them. See "Check for leaked resources".
 
 on:
   # On pull_request the required check e2e passes with a notice; e2e itself
