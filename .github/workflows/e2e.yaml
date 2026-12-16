@@ -231,6 +231,12 @@ jobs:
                 n=$(jq '.items | length' <<<"${mrs}")
                 [ "${n}" -eq 0 ] && { echo "No managed resources left."; clean="${clean} ${c}"; break; }
                 echo "$(date -u +%H:%M:%S) ${n} managed resources left"
+                # All paused: an earlier run's leak check stopped them, so they
+                # won't go away by waiting. Report them right away.
+                if [ "$(jq '[.items[] | select(.metadata.annotations["crossplane.io/paused"] != "true")] | length' <<<"${mrs}")" -eq 0 ]; then
+                  echo "All of them are paused (left by an earlier run's leak check)."
+                  deadline=0
+                fi
               else
                 echo "$(date -u +%H:%M:%S) cannot list managed resources"
                 mrs='{"items":[]}'
