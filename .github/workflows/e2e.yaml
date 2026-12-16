@@ -175,6 +175,10 @@ jobs:
           # still there after the cleanup timeout are a leak: report them,
           # keep the control plane (it holds the providers' credentials, the
           # only way to delete them) and fail.
+          #
+          # GitHub runs this with bash -e: a failed lookup (e.g. no claim
+          # category) must not end the teardown, so errexit is off.
+          set +e
           set -uo pipefail
           BASE="${UP_ORG}/upbound-gcp-us-central-1/${UP_GROUP}"
           PROJECT=$(awk '/^metadata:/{m=1; next} m && /^  name:/{print $2; exit}' upbound.yaml)
