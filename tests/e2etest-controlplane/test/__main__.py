@@ -51,7 +51,7 @@ test = e2etest.E2ETest(
         ),
         defaultConditions=["Ready"],
         timeoutSeconds=5400,
-        cleanupTimeoutSeconds=1800,
+        cleanupTimeoutSeconds=60,  # DO NOT MERGE: forces the leak check to fail, to exercise the cleanup
         extraResources=[
             {
                 "apiVersion": "v1",
