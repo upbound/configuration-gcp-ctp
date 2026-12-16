@@ -76,6 +76,11 @@ jobs:
     name: e2e-run
     if: github.event_name == 'merge_group'
     environment: e2e
+    # id-token: the e2e cleanup identity (GitHub OIDC), see "Delete leaked
+    # cloud resources".
+    permissions: &e2e-permissions
+      contents: read
+      id-token: write
     # Real clusters and databases: the slowest suites take about 90 minutes.
     # Keep this below the merge queue's checkResponseTimeoutMinutes.
     timeout-minutes: 180
@@ -161,6 +166,7 @@ jobs:
       # resources". Fails, and keeps the control plane, if its resources
       # can't be deleted: deleting it would orphan them.
       - name: Finish leftover e2e teardowns
+        id: before
         if: steps.tests.outputs.present == 'true' && steps.ctx.outcome == 'success'
         env:
           MODE: before
@@ -231,6 +237,12 @@ jobs:
               fi
               if [ "$(date +%s)" -ge "${deadline}" ]; then
                 leaked="${leaked} ${c}"
+                # For "Delete leaked cloud resources". Pause them first, so
+                # the providers don't recreate what the cleanup deletes.
+                mkdir -p "${RUNNER_TEMP}/e2e-leaks"
+                printf '%s' "${mrs}" > "${RUNNER_TEMP}/e2e-leaks/${c}.json"
+                kubectl annotate --overwrite -f "${RUNNER_TEMP}/e2e-leaks/${c}.json" crossplane.io/paused=true >/dev/null \
+                  || echo "::warning::cannot pause the managed resources on ${c}"
                 {
                   echo "### ❌ ${c}: managed resources left after ${timeout}s"
                   echo
@@ -256,7 +268,8 @@ jobs:
             up ctp delete "${c}" || echo "::warning::cannot delete ${c}"
           done
           if [ -n "${leaked}" ]; then
-            echo "::error title=e2e leak::Managed resources left on${leaked}. Kept the control plane(s): they hold the only credentials that can delete these resources. Fix the teardown (see the job summary), then delete the test's resources on the control plane and rerun."
+            echo "leaked=${leaked# }" >> "${GITHUB_OUTPUT}"
+            echo "::error title=e2e leak::Managed resources left on${leaked}. Kept the control plane(s) with the resources paused; \"Delete leaked cloud resources\" deletes them with the e2e cleanup identity. Fix the teardown (see the job summary)."
             exit 1
           fi
           [ "${MODE}" = after ] && exit 0
@@ -286,10 +299,117 @@ jobs:
       # Also after a failed or cancelled run. Fails the run when managed
       # resources remain (a leak) and keeps their control plane.
       - name: Check for leaked resources
+        id: leaks
         if: always() && steps.tests.outputs.present == 'true' && steps.ctx.outcome == 'success'
         env:
           MODE: after
         run: *teardown
+
+      # A leak: delete the cloud resources behind the managed resources the
+      # check reported, with the e2e cleanup identity (a GCP service account
+      # that only GitHub OIDC tokens of this repo's e2e and e2e-pr
+      # environments may use; no secret), then the control planes. The run
+      # stays failed: the leak needs a fix in the package.
+      - name: Authenticate for the e2e cleanup
+        id: cleanup-auth
+        if: failure() && (steps.before.outputs.leaked != '' || steps.leaks.outputs.leaked != '')
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/283222062215/locations/global/workloadIdentityPools/e2e-cleanup/providers/github
+          service_account: e2e-cleanup@crossplane-playground.iam.gserviceaccount.com
+
+      - name: Delete leaked cloud resources
+        if: failure() && steps.cleanup-auth.outcome == 'success'
+        env:
+          LEAKED: ${{ steps.before.outputs.leaked }} ${{ steps.leaks.outputs.leaked }}
+          DEFAULT_PROJECT: crossplane-playground
+        run: |
+          set +e
+          set -uo pipefail
+          summary() { echo "$*" >> "${GITHUB_STEP_SUMMARY}"; }
+          summary "### Cleanup of leaked resources (e2e cleanup identity)"
+          summary ""
+          summary "| Resource | Command | Result |"
+          summary "|---|---|---|"
+          ok=true
+          # Runs a delete command; a resource that's already gone counts as
+          # deleted. Retries while another resource still uses it (e.g. a
+          # subnet right after its cluster was deleted).
+          del() {
+            local label=$1 out rc
+            shift
+            for _ in 1 2 3 4 5 6; do
+              out=$("$@" 2>&1); rc=$?
+              if [ "${rc}" -eq 0 ]; then summary "| ${label} | \`$*\` | deleted |"; return 0; fi
+              if grep -qiE 'was not found|not_found|notfound|does not exist|404' <<<"${out}"; then
+                summary "| ${label} | \`$*\` | already gone |"; return 0
+              fi
+              grep -qiE 'in use|inuse|being used|resourceInUseByAnotherResource' <<<"${out}" || break
+              sleep 30
+            done
+            summary "| ${label} | \`$*\` | ❌ $(tr '\n|' '  ' <<<"${out}" | cut -c1-200) |"
+            ok=false; return 1
+          }
+          # Dependents before what they depend on.
+          items=$(jq -sc '[.[].items[]
+              | {kind, group: (.apiVersion | split("/")[0]),
+                 ext: (.metadata.annotations["crossplane.io/external-name"] // .metadata.name),
+                 project: (.spec.forProvider.project // ""), region: (.spec.forProvider.region // ""),
+                 location: (.spec.forProvider.location // ""), selfLink: (.status.atProvider.selfLink // "")}]
+            | sort_by({"Cluster": 1, "NodePool": 2, "DatabaseInstance": 3, "Router": 4, "Firewall": 5,
+                       "Address": 6, "GlobalAddress": 6, "Subnetwork": 7, "Network": 8, "ServiceAccount": 9}[.kind] // 50)
+            | .[]' "${RUNNER_TEMP}"/e2e-leaks/*.json)
+          clusters=$(jq -r 'select(.kind == "Cluster") | .ext' <<<"${items}")
+          while read -r r; do
+            [ -z "${r}" ] && continue
+            kind=$(jq -r .kind <<<"${r}"); group=$(jq -r .group <<<"${r}"); ext=$(jq -r .ext <<<"${r}")
+            project=$(jq -r '.project' <<<"${r}"); project=${project:-${DEFAULT_PROJECT}}
+            region=$(jq -r .region <<<"${r}"); location=$(jq -r .location <<<"${r}"); selfLink=$(jq -r .selfLink <<<"${r}")
+            label="${kind}/${ext}"
+            case "${group}" in
+              kubernetes.*|helm.*) summary "| ${label} | | in-cluster object, goes with its cluster |"; continue ;;
+            esac
+            case "${kind}" in
+              Cluster) del "${label}" gcloud container clusters delete "${ext}" --location "${location}" --project "${project}" --quiet ;;
+              NodePool)
+                if [ -n "${clusters}" ]; then summary "| ${label} | | goes with its cluster |"
+                else summary "| ${label} | | ❌ node pool without its cluster: delete by hand |"; ok=false; fi ;;
+              DatabaseInstance) del "${label}" gcloud sql instances delete "${ext}" --project "${project}" --quiet ;;
+              Router) del "${label}" gcloud compute routers delete "${ext}" --region "${region}" --project "${project}" --quiet ;;
+              Firewall) del "${label}" gcloud compute firewall-rules delete "${ext}" --project "${project}" --quiet ;;
+              Address)
+                if [ -n "${region}" ]; then del "${label}" gcloud compute addresses delete "${ext}" --region "${region}" --project "${project}" --quiet
+                else del "${label}" gcloud compute addresses delete "${ext}" --global --project "${project}" --quiet; fi ;;
+              GlobalAddress) del "${label}" gcloud compute addresses delete "${ext}" --global --project "${project}" --quiet ;;
+              Subnetwork) del "${label}" gcloud compute networks subnets delete "${ext}" --region "${region}" --project "${project}" --quiet ;;
+              Network) del "${label}" gcloud compute networks delete "${ext}" --project "${project}" --quiet ;;
+              ServiceAccount)
+                email=${ext}; [[ "${email}" == *@* ]] || email="${ext}@${project}.iam.gserviceaccount.com"
+                del "${label}" gcloud iam service-accounts delete "${email}" --project "${project}" --quiet ;;
+              ServiceAccountKey|ServiceAccountIAMMember)
+                summary "| ${label} | | goes with its service account |" ;;
+              ProjectIAMMember|BucketIAMMember)
+                summary "| ${label} | | binding; left as a deleted member once its service account is gone |" ;;
+              RouterNAT) summary "| ${label} | | goes with its router |" ;;
+              *)
+                if [ -n "${selfLink}" ]; then
+                  del "${label}" curl -sSf -X DELETE -H "Authorization: Bearer $(gcloud auth print-access-token)" "${selfLink}"
+                else
+                  summary "| ${label} | | ❌ no cleanup for this kind: delete by hand |"; ok=false
+                fi ;;
+            esac
+          done <<<"${items}"
+          if ! ${ok}; then
+            echo "::error::Some leaked resources couldn't be deleted (see the job summary). Kept the control plane(s):${LEAKED}"
+            exit 1
+          fi
+          up ctx "${UP_ORG}/upbound-gcp-us-central-1/${UP_GROUP}" >/dev/null || { echo "::error::cannot switch up context"; exit 1; }
+          for c in ${LEAKED}; do
+            echo "Deleting control plane ${c}"
+            up ctp delete "${c}" || echo "::warning::cannot delete ${c}"
+          done
+          summary ""
+          summary "All leaked resources deleted; control plane(s) deleted:${LEAKED}"
 
   # The pre-merge run (see the header): e2e-run's steps in the environment
   # e2e-pr. The report job doesn't need it, so the check e2e never waits for an
@@ -302,6 +422,7 @@ jobs:
       && github.event.sender.type != 'Bot'
       && github.event.pull_request.head.repo.full_name == github.repository
     environment: e2e-pr
+    permissions: *e2e-permissions
     timeout-minutes: 180
     env: *e2e-env
     concurrency: *e2e-lock
