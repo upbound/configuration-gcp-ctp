@@ -385,7 +385,15 @@ jobs:
               Network) del "${label}" gcloud compute networks delete "${ext}" --project "${project}" --quiet ;;
               ServiceAccount)
                 email=${ext}; [[ "${email}" == *@* ]] || email="${ext}@${project}.iam.gserviceaccount.com"
-                del "${label}" gcloud iam service-accounts delete "${email}" --project "${project}" --quiet ;;
+                # IAM answers a missing account with PERMISSION_DENIED ("or it
+                # may not exist"), not 404: look it up first.
+                if ! found=$(gcloud iam service-accounts list --project "${project}" --filter "email=${email}" --format 'value(email)' 2>&1); then
+                  summary "| ${label} | | ❌ cannot look it up: $(tr '\n|' '  ' <<<"${found}" | cut -c1-200) |"; ok=false
+                elif [ -z "${found}" ]; then
+                  summary "| ${label} | | already gone |"
+                else
+                  del "${label}" gcloud iam service-accounts delete "${email}" --project "${project}" --quiet
+                fi ;;
               ServiceAccountKey|ServiceAccountIAMMember)
                 summary "| ${label} | | goes with its service account |" ;;
               ProjectIAMMember|BucketIAMMember)
