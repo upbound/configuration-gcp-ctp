@@ -51,7 +51,7 @@ test = e2etest.E2ETest(
         ),
         defaultConditions=["Ready"],
         timeoutSeconds=5400,
-        cleanupTimeoutSeconds=1800,
+        cleanupTimeoutSeconds=60,
         extraResources=[
             {
                 "apiVersion": "v1",
