@@ -75,6 +75,17 @@ test = e2etest.E2ETest(
                     },
                 },
             },
+            # DO NOT MERGE: a managed resource directly in extraResources (no
+            # composite owns it; up never deletes it). The e2e teardown must.
+            {
+                "apiVersion": "cloudplatform.gcp.m.upbound.io/v1beta1",
+                "kind": "ServiceAccount",
+                "metadata": {"name": "e2e-extra-sa", "namespace": "platform"},
+                "spec": {
+                    "forProvider": {"displayName": "e2e extraResources test (DO NOT MERGE PR)"},
+                    "providerConfigRef": {"kind": "ProviderConfig", "name": "default"},
+                },
+            },
         ],
         manifests=[
             {
