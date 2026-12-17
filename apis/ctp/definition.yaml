@@ -93,10 +93,20 @@ spec:
                         type: string
                         description: >-
                           GCS bucket name for backup storage. The bucket is
-                          created if missing and never deleted by Crossplane.
+                          created if missing and, unless retainOnDelete is "no",
+                          never deleted by Crossplane.
                           Bucket names are globally unique (3–63 chars, lowercase
                           letters, digits, hyphens, underscores, and dots).
                         pattern: '^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$'
+                      retainOnDelete:
+                        type: string
+                        description: >-
+                          Keep the backup bucket (and the backups in it) when this
+                          ControlPlane is deleted ("yes", default). "no" deletes it
+                          with the ControlPlane, backups included; use it for test or
+                          throwaway control planes.
+                        default: "yes"
+                        enum: ["yes", "no"]
                       schedule:
                         type: string
                         description: >-

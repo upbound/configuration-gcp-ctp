@@ -11,7 +11,9 @@ Ported from configuration-azure-ctp/backup.py. GCP-specific differences:
   "<storage-account>/<container>").
 * A single GCS `Bucket` replaces Azure's StorageAccount + Container pair.
 * The Bucket is imported (managementPolicies omit Delete) so the data
-  survives ControlPlane deletion.
+  survives ControlPlane deletion, unless backup.retainOnDelete is "no"
+  (e.g. in tests): then it is deleted with the ControlPlane, backups
+  included (forceDestroy).
 * There is NO observe-only cluster here: GKE Workload Identity is wired from
   the deterministic workload pool `<project>.svc.id.goog`, so no OIDC issuer
   needs to be read back from the cluster (Azure read oidcIssuerUrl).
@@ -25,6 +27,7 @@ from crossplane.function import resource
 
 def add_backup_resources(rsp, id_val, location, project, provider_config,
                          bucket_name, backup, uxp_deployed, config):
+    retain = backup.get("retainOnDelete", "yes") != "no"
     bucket = {
         "apiVersion": "storage.gcp.m.upbound.io/v1beta1",
         "kind": "Bucket",
@@ -37,12 +40,14 @@ def add_backup_resources(rsp, id_val, location, project, provider_config,
             }
         },
         "spec": {
-            "managementPolicies": ["Observe", "Create", "Update", "LateInitialize"],
+            "managementPolicies": (["Observe", "Create", "Update", "LateInitialize"]
+                                   if retain else ["*"]),
             "forProvider": {
                 "project": project,
                 "location": location,
                 "uniformBucketLevelAccess": True,
-                "forceDestroy": False
+                # Deleting a bucket that holds objects fails without it.
+                "forceDestroy": not retain
             },
             "providerConfigRef": {
                 "name": provider_config,
