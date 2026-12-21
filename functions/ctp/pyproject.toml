@@ -11,7 +11,8 @@ license = "Apache-2.0"
 dependencies = [
   "crossplane-function-sdk-python==0.15.1",
   "click==8.5.1",
-  "grpcio==1.86.1",
+  # Must equal the exact grpcio pin of crossplane-function-sdk-python.
+  "grpcio==1.84.0",
 ]
 dynamic = ["version"]
 
