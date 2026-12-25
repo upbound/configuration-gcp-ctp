@@ -63,7 +63,7 @@ def add_argocd_resources(rsp, id_val, argocd_param, argocd_deployed,
                     "name": "argo-cd",
                     "repository": "https://argoproj.github.io/argo-helm",
                     # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
-                    "version": "10.20.12"
+                    "version": "10.20.13"
                 },
                 "namespace": "argocd",
                 "skipCreateNamespace": False,
